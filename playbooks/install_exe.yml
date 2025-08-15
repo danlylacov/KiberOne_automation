@@ -1,0 +1,53 @@
+- name: Install single EXE on Windows fleet
+  hosts: windows
+  gather_facts: false
+  vars:
+    # Путь к файлу на контроллере (Cygwin)
+    installer_src: "/cygdrive/c/Users/kiber/Downloads/sublime.exe"
+    installer_filename: "sublime.exe"
+    installer_args: "/VERYSILENT /NORESTART"
+    creates_path: "C:\\Program Files\\Sublime Text 3\\sublime_text.exe"
+    keep_installer: false
+    reboot_if_needed: true
+
+  tasks:
+    - name: Ensure temp dir exists
+      win_file:
+        path: C:\Temp
+        state: directory
+
+    - name: Check if already installed (creates_path)
+      win_stat:
+        path: "{{ creates_path }}"
+      register: installed_marker
+
+    - name: Copy installer to client if not installed
+      win_copy:
+        src: "{{ installer_src }}"
+        dest: "C:\\Temp\\{{ installer_filename }}"
+      when: not installed_marker.stat.exists
+
+    - name: Install via win_package
+      win_package:
+        path: "C:\\Temp\\{{ installer_filename }}"
+        arguments: "{{ installer_args }}"
+        state: present
+      register: pkg
+      ignore_errors: true
+      when: not installed_marker.stat.exists
+
+    - name: Run installer directly if win_package failed
+      win_command: "C:\\Temp\\{{ installer_filename }} {{ installer_args }}"
+      when: not installed_marker.stat.exists and (pkg is failed or pkg is skipped)
+      register: cmd_install
+
+    - name: Reboot if needed
+      win_reboot:
+        reboot_timeout: 1800
+      when: reboot_if_needed and (pkg is defined and (pkg.reboot_required | default(false)))
+
+    - name: Remove installer
+      win_file:
+        path: "C:\\Temp\\{{ installer_filename }}"
+        state: absent
+      when: keep_installer | bool == false

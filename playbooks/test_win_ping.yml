@@ -1,0 +1,12 @@
+- name: Test WinRM connectivity
+  hosts: windows
+  gather_facts: false
+  tasks:
+    - name: Ping Windows hosts
+      win_ping:
+
+      register: ping_result
+
+    - name: Print ping result
+      debug:
+        var: ping_result
